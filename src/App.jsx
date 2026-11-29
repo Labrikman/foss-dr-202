@@ -6,6 +6,12 @@ import React, {
   useMemo,
 } from "react";
 import {
+  saveFullBackupToStorage,
+  loadFullBackupFromStorage,
+  exportFullBackupToFile,
+  importFullBackupFromFile,
+} from "./fullBackupManager";
+import {
   ALL_LANE_IDS,
   buildDefaultKitLanes,
   getSavedCustomKits,
@@ -284,24 +290,27 @@ setUsePercSample(enabled) {
   }
 
   // Trigger a synthesized 90s Drum Sound
-triggerDrum(drumId, time = null, velocity = 1.0) {
+  triggerDrum(drumId, time = null, velocity = 1.0) {
     this.init();
-    const t = time || this.ctx.currentTime;
-    const decayScale = 0.45 + (this.decay / 100) * 1.15;
+    const rawT = time !== null && time !== undefined ? time : this.ctx.currentTime;
+    const t = Math.max(0, safeFinite(rawT, this.ctx.currentTime));
+    const safeDecay = Math.max(0, Math.min(100, safeFinite(this.decay, 60)));
+    const decayScale = Math.max(0.1, 0.45 + (safeDecay / 100) * 1.15);
 
-    // 1. Si un sample est actif sur cette lane, on le joue en priorité
     if (this.triggerSample(drumId, t, velocity)) {
       return;
     }
 
-    // 2. Sinon on utilise le moteur de synthèse configuré pour cette lane précise
-    const laneSynth = this.laneConfigs[drumId]?.synthType || "dr202";
-    const laneGain = ((Number(this.laneConfigs[drumId]?.gain) ?? 100) / 100) * velocity;
+    const laneSynth = this.laneConfigs?.[drumId]?.synthType || "dr202";
+    const rawGain = safeFinite(Number(this.laneConfigs?.[drumId]?.gain), 100);
+    const safeVel = Math.max(0, safeFinite(velocity, 1.0));
+    const laneGain = Math.max(0.0001, (rawGain / 100) * safeVel);
 
     switch (drumId) {
       case "kick":
         this._synthKick(t, laneGain, decayScale, laneSynth);
         break;
+      // ... reste du switch inchangé
       case "snare":
         this._synthSnare(t, laneGain, decayScale, 195, laneSynth);
         break;
@@ -342,45 +351,60 @@ triggerDrum(drumId, time = null, velocity = 1.0) {
         this._synthKick(t, laneGain, decayScale, laneSynth);
     }
   }
-_synthKick(t, vel, decayScale, kitType = "dr202") {
+
+  _synthKick(t, vel, decayScale, kitType = "dr202") {
+    const startTime = Math.max(0, safeFinite(t, this.ctx.currentTime));
+    const safeScale = Math.max(0.1, safeFinite(decayScale, 1.0));
+    const safeVelocity = Math.max(0.0001, safeFinite(vel, 1.0));
+
     const profiles = {
-      dr202:   { start: 145, mid: 48, end: 34, dur: 0.36, clickFreq: 950,  clickAmp: 0.55, type: "sine" },
-      tr808:   { start: 120, mid: 44, end: 28, dur: 0.58, clickFreq: 420,  clickAmp: 0.25, type: "sine" },
-      tr909:   { start: 175, mid: 56, end: 40, dur: 0.30, clickFreq: 1450, clickAmp: 0.85, type: "sine" },
-      electro: { start: 210, mid: 62, end: 36, dur: 0.26, clickFreq: 1800, clickAmp: 0.70, type: "triangle" },
-      lofi:    { start: 135, mid: 52, end: 38, dur: 0.24, clickFreq: 700,  clickAmp: 0.65, type: "triangle" },
+      dr202:      { start: 145, mid: 48, end: 34, dur: 0.36, clickFreq: 950,  clickAmp: 0.55, type: "sine" },
+      tr808:      { start: 120, mid: 44, end: 28, dur: 0.58, clickFreq: 420,  clickAmp: 0.25, type: "sine" },
+      tr909:      { start: 175, mid: 56, end: 40, dur: 0.30, clickFreq: 1450, clickAmp: 0.85, type: "sine" },
+      electro:    { start: 210, mid: 62, end: 36, dur: 0.26, clickFreq: 1800, clickAmp: 0.70, type: "triangle" },
+      lofi:       { start: 135, mid: 52, end: 38, dur: 0.24, clickFreq: 700,  clickAmp: 0.65, type: "triangle" },
       dub:        { start: 110, mid: 40, end: 26, dur: 0.65, clickFreq: 320,  clickAmp: 0.20, type: "sine" },
       industrial: { start: 240, mid: 70, end: 42, dur: 0.22, clickFreq: 2400, clickAmp: 0.95, type: "sawtooth" },
     };
     const p = profiles[kitType] || profiles.dr202;
+    const endTime = startTime + Math.max(0.05, p.dur * safeScale);
 
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = p.type;
-    osc.frequency.setValueAtTime(p.start, t);
-    osc.frequency.exponentialRampToValueAtTime(p.mid, t + 0.045);
-    osc.frequency.exponentialRampToValueAtTime(p.end, t + p.dur * 0.9 * decayScale);
+    osc.frequency.setValueAtTime(Math.max(1, safeFinite(p.start, 145)), startTime);
+    osc.frequency.exponentialRampToValueAtTime(
+      Math.max(1, safeFinite(p.mid, 48)),
+      startTime + 0.045,
+    );
+    osc.frequency.exponentialRampToValueAtTime(
+      Math.max(1, safeFinite(p.end, 34)),
+      startTime + Math.max(0.05, p.dur * 0.9 * safeScale),
+    );
 
-    gain.gain.setValueAtTime(1.15 * vel, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + p.dur * decayScale);
+    gain.gain.setValueAtTime(Math.max(0.0001, 1.15 * safeVelocity), startTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, endTime);
 
     osc.connect(gain);
-    gain.connect(this.drumPanner);
-    osc.start(t);
-    osc.stop(t + p.dur * decayScale + 0.02);
+    gain.connect(this.drumPanner || this.masterGain);
+    osc.start(startTime);
+    osc.stop(endTime + 0.02);
 
     const clickOsc = this.ctx.createOscillator();
     const clickGain = this.ctx.createGain();
     clickOsc.type = "triangle";
-    clickOsc.frequency.setValueAtTime(p.clickFreq, t);
-    clickOsc.frequency.exponentialRampToValueAtTime(90, t + 0.022);
-    clickGain.gain.setValueAtTime(p.clickAmp * vel, t);
-    clickGain.gain.exponentialRampToValueAtTime(0.001, t + 0.025);
+    clickOsc.frequency.setValueAtTime(Math.max(1, safeFinite(p.clickFreq, 950)), startTime);
+    clickOsc.frequency.exponentialRampToValueAtTime(90, startTime + 0.022);
+    clickGain.gain.setValueAtTime(
+      Math.max(0.0001, safeFinite(p.clickAmp, 0.5) * safeVelocity),
+      startTime,
+    );
+    clickGain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.025);
 
     clickOsc.connect(clickGain);
-    clickGain.connect(this.drumPanner);
-    clickOsc.start(t);
-    clickOsc.stop(t + 0.03);
+    clickGain.connect(this.drumPanner || this.masterGain);
+    clickOsc.start(startTime);
+    clickOsc.stop(startTime + 0.03);
   }
 
   _synthSnare(t, vel, decayScale, baseFreq, kitType = "dr202") {
@@ -626,8 +650,10 @@ _synthKick(t, vel, decayScale, kitType = "dr202") {
 
 const audioEngine = new DR202AudioEngine();
 
-// --- ROTARY KNOB HARDWARE COMPONENT ---
+const safeFinite = (val, fallback = 0) =>
+  typeof val === "number" && Number.isFinite(val) ? val : fallback;
 
+// --- ROTARY KNOB HARDWARE COMPONENT ---
 const RotaryKnob = React.memo(
   ({ label, subLabel, value, onChange, accentColor = "#f97316" }) => {
     const knobRef = useRef(null);
@@ -798,7 +824,7 @@ const RotaryKnob = React.memo(
 export default function App() {
   // Audio Unlock State
   const [audioUnlocked, setAudioUnlocked] = useState(false);
-
+  const [showLegacyStoreMenu, setShowLegacyStoreMenu] = useState(false);
   const fileInputRef = useRef(null);
   // Sequencer & Transport State
   const [isPlaying, setIsPlaying] = useState(false);
@@ -910,6 +936,181 @@ export default function App() {
   const [customKitName, setCustomKitName] = useState("");
   const laneSampleInputRef = useRef(null);
   const kitFileInputRef = useRef(null);
+
+  // --- SAUVEGARDE / IMPORT / EXPORT GLOBAL DE TOUTES LES CONFIGS ---
+  const fullBackupInputRef = useRef(null);
+  const [lastBackupDate, setLastBackupDate] = useState(() => {
+    const existing = loadFullBackupFromStorage();
+    return existing?.savedAt || "";
+  });
+
+  const getCurrentFullState = () => ({
+    patternIndex,
+    bank,
+    bpm,
+    swing,
+    fixTempo,
+    fixGroove,
+    activeTrack,
+    selectedDrumVoice,
+    bassOctave,
+    selectedBassNote,
+    cutoff,
+    resonance,
+    decay,
+    drumPan,
+    bassPan,
+    masterVol,
+    bitcrusherAmount,
+    mutedParts,
+    soloPart,
+    selectedKitId,
+    laneConfigs,
+    customKits,
+    patterns,
+    bankSlots,
+    userPresets,
+    userBanks,
+    isSongMode,
+    songChain,
+    bindings,
+  });
+
+  const applyFullBackupPayload = async (backup) => {
+    if (!backup) return;
+
+    // 1. Patterns, Presets, Banks & Slots
+    const nextPatterns = Array.isArray(backup.sequencerData?.patterns)
+      ? backup.sequencerData.patterns.map((p, idx) => normalizePreset(p, idx))
+      : patterns;
+    setPatterns(nextPatterns);
+
+    if (Array.isArray(backup.sequencerData?.bankSlots)) {
+      setBankSlots(backup.sequencerData.bankSlots);
+    }
+    if (Array.isArray(backup.sequencerData?.userPresets)) {
+      setUserPresets(backup.sequencerData.userPresets);
+      localStorage.setItem(
+        "dr202_user_presets_v1",
+        JSON.stringify(backup.sequencerData.userPresets)
+      );
+    }
+    if (Array.isArray(backup.sequencerData?.userBanks)) {
+      setUserBanks(backup.sequencerData.userBanks);
+      localStorage.setItem(
+        "dr202_user_banks_v1",
+        JSON.stringify(backup.sequencerData.userBanks)
+      );
+    }
+
+    // 2. Kits & Samples par lane
+    if (Array.isArray(backup.kits?.customKits)) {
+      setCustomKits(backup.kits.customKits);
+      localStorage.setItem(
+        "dr202_custom_kits_v1",
+        JSON.stringify(backup.kits.customKits)
+      );
+    }
+    if (backup.kits?.laneConfigs) {
+      setLaneConfigs(backup.kits.laneConfigs);
+      setSelectedKitId(backup.kits.selectedKitId || "custom");
+      await Promise.all(
+        ALL_LANE_IDS.map((laneId) =>
+          audioEngine.loadSampleFromDataUrl(
+            laneId,
+            backup.kits.laneConfigs[laneId]?.sampleDataUrl || ""
+          )
+        )
+      );
+    }
+
+    // 3. Song Chain
+    if (backup.songChain) {
+      setIsSongMode(Boolean(backup.songChain.isSongMode));
+      if (Array.isArray(backup.songChain.items)) {
+        setSongChain(backup.songChain.items);
+      }
+      setCurrentChainStep(0);
+      setCurrentRepeatCount(0);
+    }
+
+    // 4. Contrôleurs MIDI / Clavier / Gamepad
+    if (backup.controllers?.bindings) {
+      setBindings(backup.controllers.bindings);
+    }
+
+    // 5. Transport, Potards & Mixer
+    const tr = backup.transport || {};
+    const mx = backup.synthAndMix || {};
+
+    if (typeof tr.patternIndex === "number") {
+      setPatternIndex(
+        Math.max(0, Math.min(nextPatterns.length - 1, tr.patternIndex))
+      );
+    }
+    if (tr.bank) setBank(tr.bank);
+    if (typeof tr.bpm === "number") setBpm(tr.bpm);
+    if (typeof tr.swing === "number") setSwing(tr.swing);
+    if (typeof tr.fixTempo === "boolean") setFixTempo(tr.fixTempo);
+    if (typeof tr.fixGroove === "boolean") setFixGroove(tr.fixGroove);
+    if (tr.activeTrack) setActiveTrack(tr.activeTrack);
+    if (tr.selectedDrumVoice) setSelectedDrumVoice(tr.selectedDrumVoice);
+    if (typeof tr.bassOctave === "number") setBassOctave(tr.bassOctave);
+    if (tr.selectedBassNote) setSelectedBassNote(tr.selectedBassNote);
+
+    if (typeof mx.cutoff === "number") setCutoff(mx.cutoff);
+    if (typeof mx.resonance === "number") setResonance(mx.resonance);
+    if (typeof mx.decay === "number") setDecay(mx.decay);
+    if (typeof mx.drumPan === "number") setDrumPan(mx.drumPan);
+    if (typeof mx.bassPan === "number") setBassPan(mx.bassPan);
+    if (typeof mx.masterVol === "number") setMasterVol(mx.masterVol);
+    if (typeof mx.bitcrusherAmount === "number") {
+      setBitcrusherAmount(mx.bitcrusherAmount);
+    }
+    if (mx.mutedParts) setMutedParts(mx.mutedParts);
+    if (mx.soloPart !== undefined) setSoloPart(mx.soloPart);
+
+    setLastTriggeredLabel("FULL RESTORED");
+  };
+
+  const handleSaveAllConfig = () => {
+    const res = saveFullBackupToStorage(getCurrentFullState());
+    if (!res.ok) {
+      alert(res.error);
+      return;
+    }
+    setLastBackupDate(res.savedAt);
+    setLastTriggeredLabel("ALL SAVED");
+  };
+
+  const handleRestoreSavedAllConfig = async () => {
+    const stored = loadFullBackupFromStorage();
+    if (!stored) {
+      alert("Aucune sauvegarde globale trouvée dans ce navigateur.");
+      return;
+    }
+    await applyFullBackupPayload(stored);
+  };
+
+  const handleExportAllConfig = () => {
+    exportFullBackupToFile(getCurrentFullState());
+    setLastTriggeredLabel("ALL EXPORTED");
+  };
+
+  const handleImportAllConfig = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const backup = await importFullBackupFromFile(file);
+      await applyFullBackupPayload(backup);
+      const saved = saveFullBackupToStorage(getCurrentFullState());
+      if (saved.ok) setLastBackupDate(saved.savedAt);
+    } catch (err) {
+      alert(`Erreur d'import global : ${err.message}`);
+    } finally {
+      e.target.value = "";
+    }
+  };
 
   useEffect(() => {
     audioEngine.setLaneConfigs(laneConfigs);
@@ -1722,11 +1923,20 @@ export default function App() {
     let timerId = null;
     const visualTimerIds = new Set();
 
-    const scheduleStep = (stepToPlay, time) => {
+    // Calcule la durée exacte en secondes du pas courant selon le BPM et le Swing en temps réel
+    const computeStepDurationSec = (stepIdx, currentBpm, currentSwing) => {
+      const safeBpm = Math.max(30, Math.min(300, Number(currentBpm) || 120));
+      const sixteenthSec = 60 / safeBpm / 4; // 1 double-croche en secondes
+      const swingFactor = ((Number(currentSwing) || 0) / 100) * 0.33;
+      return stepIdx % 2 === 0
+        ? sixteenthSec * (1 + swingFactor)
+        : sixteenthSec * (1 - swingFactor);
+    };
+
+    const scheduleStep = (stepToPlay, time, stepDuration) => {
       const st = stateRef.current;
       const currentPat = st.patterns[st.patternIndex];
 
-      // Synchronisation visuelle légère décalée au moment exact du son
       const msUntilNote = Math.max(
         0,
         (time - audioEngine.getCurrentTime()) * 1000,
@@ -1738,27 +1948,49 @@ export default function App() {
       }, msUntilNote);
       visualTimerIds.add(visualTimerId);
 
-      // 1. Drums planifiés à l'instant exact `time`
+      // 1. Drums : chaque répétition divise exactement stepDuration (calculé depuis st.bpm & st.swing)
       DRUM_VOICES.forEach((voice) => {
-        if (currentPat.drums[voice.id]?.[stepToPlay] === 1) {
-          if (isPartAudible(voice.group)) {
-            audioEngine.triggerDrum(voice.id, time);
-            const matchingPad = PAD_BY_DRUM_ID.get(voice.id);
-            if (matchingPad && st.activeTrack === "DRUM") {
-              const padTimerId = setTimeout(() => {
-                visualTimerIds.delete(padTimerId);
-                if (stateRef.current.isPlaying) flashPad(matchingPad.id);
-              }, msUntilNote);
-              visualTimerIds.add(padTimerId);
-            }
+        const rawVal = currentPat.drums[voice.id]?.[stepToPlay] || 0;
+        const repeatCount =
+          typeof rawVal === "number" ? Math.max(0, Math.floor(rawVal)) : rawVal ? 1 : 0;
+
+        if (repeatCount >= 1 && isPartAudible(voice.group)) {
+          const subInterval = stepDuration / repeatCount;
+
+          for (let r = 0; r < repeatCount; r++) {
+            const subTime = time + r * subInterval;
+            const vel = repeatCount > 1 ? Math.max(0.65, 1 - r * 0.04) : 1.0;
+            audioEngine.triggerDrum(voice.id, subTime, vel);
+          }
+
+          const matchingPad = PAD_BY_DRUM_ID.get(voice.id);
+          if (matchingPad && st.activeTrack === "DRUM") {
+            const padTimerId = setTimeout(() => {
+              visualTimerIds.delete(padTimerId);
+              if (stateRef.current.isPlaying) flashPad(matchingPad.id);
+            }, msUntilNote);
+            visualTimerIds.add(padTimerId);
           }
         }
       });
 
-      // 2. Bass planifiée à l'instant exact `time`
-      const bassNote = currentPat.bass[stepToPlay];
-      if (bassNote && isPartAudible("BASS")) {
-        audioEngine.triggerBass(bassNote, st.bassOctave, time);
+      // 2. Bass : subdivise également stepDuration et ajuste le gate de chaque sous-note
+      const rawBass = currentPat.bass[stepToPlay];
+      if (rawBass && isPartAudible("BASS")) {
+        const bassNote = typeof rawBass === "object" ? rawBass.note : rawBass;
+        const repeatCount =
+          typeof rawBass === "object"
+            ? Math.max(1, Math.floor(rawBass.repeat || 1))
+            : 1;
+
+        const subInterval = stepDuration / repeatCount;
+        const subNoteDur = Math.max(0.03, subInterval * 0.85);
+
+        for (let r = 0; r < repeatCount; r++) {
+          const subTime = time + r * subInterval;
+          audioEngine.triggerBass(bassNote, st.bassOctave, subTime, subNoteDur);
+        }
+
         const matchingPad = PAD_BY_FULL_NOTE.get(bassNote);
         if (matchingPad && st.activeTrack === "BASS") {
           const padTimerId = setTimeout(() => {
@@ -1786,9 +2018,9 @@ export default function App() {
       const currentAudioTime = audioEngine.getCurrentTime();
 
       while (nextNoteTime < currentAudioTime + lookaheadSec) {
-        scheduleStep(step, nextNoteTime);
-
         const stepDuration = getStepDurationSec(step, st.bpm, st.swing);
+        scheduleStep(step, nextNoteTime, stepDuration);
+
         nextNoteTime += stepDuration;
         step = (step + 1) % 16;
         sequencerStepRef.current = step;
@@ -2164,16 +2396,32 @@ export default function App() {
   const sequencerSteps = useMemo(
     () =>
       Array.from({ length: 16 }, (_, stepIdx) => {
-        const isActive =
-          activeTrack === "DRUM"
-            ? currentPattern.drums[selectedDrumVoice]?.[stepIdx] === 1
-            : Boolean(currentPattern.bass[stepIdx]);
-        const bassLabel =
-          activeTrack === "BASS" && currentPattern.bass[stepIdx]
-            ? currentPattern.bass[stepIdx].replace(/[0-9]/g, "")
-            : null;
+        if (activeTrack === "DRUM") {
+          const val = currentPattern.drums[selectedDrumVoice]?.[stepIdx] || 0;
+          const repeatCount = typeof val === "number" ? val : val ? 1 : 0;
+          return {
+            stepIdx,
+            isActive: repeatCount >= 1,
+            repeatCount,
+            bassLabel: null,
+          };
+        } else {
+          const rawBass = currentPattern.bass[stepIdx];
+          const isActive = Boolean(rawBass);
+          const noteStr =
+            typeof rawBass === "object" && rawBass !== null
+              ? rawBass.note
+              : rawBass;
+          const repeatCount =
+            typeof rawBass === "object" && rawBass !== null
+              ? rawBass.repeat || 1
+              : isActive
+                ? 1
+                : 0;
+          const bassLabel = noteStr ? noteStr.replace(/[0-9]/g, "") : null;
 
-        return { stepIdx, isActive, bassLabel };
+          return { stepIdx, isActive, repeatCount, bassLabel };
+        }
       }),
     [activeTrack, currentPattern, selectedDrumVoice],
   );
@@ -2188,6 +2436,69 @@ export default function App() {
 
   const handleSlotTouchEnd = () => {
     if (pressTimerRef.current) clearTimeout(pressTimerRef.current);
+  };
+
+  // --- RATCHET / RÉPÉTITION DE NOTE SUR CHAQUE STEP (APPUI > 1s) ---
+  // { stepIdx: number, track: 'DRUM' | 'BASS', voiceOrNote: string } | null
+  const [configuringStepModal, setConfiguringStepModal] = useState(null);
+  const stepPressTimerRef = useRef(null);
+  const stepLongPressedRef = useRef(false);
+
+  const handleStepPressStart = (stepIdx) => {
+    stepLongPressedRef.current = false;
+    if (stepPressTimerRef.current) clearTimeout(stepPressTimerRef.current);
+
+    stepPressTimerRef.current = setTimeout(() => {
+      stepLongPressedRef.current = true;
+      setConfiguringStepModal({
+        stepIdx,
+        track: activeTrack,
+        voice: selectedDrumVoice,
+      });
+    }, 1050); // > 1 seconde
+  };
+
+  const handleStepPressEnd = () => {
+    if (stepPressTimerRef.current) {
+      clearTimeout(stepPressTimerRef.current);
+      stepPressTimerRef.current = null;
+    }
+  };
+
+  // Définit le nombre de répétitions (1 = normal, 2..8 = ratchet) sur le pas choisi
+  const setStepRepeatCount = (stepIdx, repeatCount) => {
+    if (!audioUnlocked) handleUnlockAudio();
+    const count = Math.max(1, Math.min(16, Number(repeatCount) || 1));
+    setBank("B");
+
+    setPatterns((prev) => {
+      const next = [...prev];
+      const pat = { ...next[patternIndex] };
+
+      if (activeTrack === "DRUM") {
+        const drums = { ...pat.drums };
+        const arr = [...drums[selectedDrumVoice]];
+        arr[stepIdx] = count; // 1 = simple, 2..8 = multi-déclenchement
+        drums[selectedDrumVoice] = arr;
+        pat.drums = drums;
+      } else {
+        const bass = [...pat.bass];
+        const currentCell = bass[stepIdx];
+        const noteName =
+          typeof currentCell === "object" && currentCell !== null
+            ? currentCell.note
+            : currentCell || selectedBassNote;
+
+        bass[stepIdx] = count === 1 ? noteName : { note: noteName, repeat: count };
+        pat.bass = bass;
+      }
+
+      next[patternIndex] = pat;
+      return next;
+    });
+
+    setLastTriggeredLabel(`STEP ${stepIdx + 1} x${count}`);
+    setConfiguringStepModal(null);
   };
 
   return (
@@ -2262,6 +2573,62 @@ export default function App() {
               >
                 Support Labrikman 🧱
               </a>
+              {/* BOUTONS SAUVEGARDE / RESTAURATION / EXPORT / IMPORT GLOBAL */}
+            <div className='flex flex-wrap items-center gap-1 bg-zinc-900/90 px-2 py-1 rounded-xl border border-zinc-700 shadow-inner'>
+              <button
+                type='button'
+                onClick={handleSaveAllConfig}
+                title={
+                  lastBackupDate
+                    ? `Sauvegarder toute la config (Dernière : ${new Date(
+                        lastBackupDate
+                      ).toLocaleString()})`
+                    : "Sauvegarder toutes les configurations et paramètres dans le navigateur"
+                }
+                className='px-2 py-1 rounded text-[10px] font-black uppercase bg-amber-500 hover:bg-amber-400 text-zinc-950 cursor-pointer'
+              >
+                SAVE ALL
+              </button>
+
+              {lastBackupDate && (
+                <button
+                  type='button'
+                  onClick={handleRestoreSavedAllConfig}
+                  title={`Restaurer la sauvegarde locale du ${new Date(
+                    lastBackupDate
+                  ).toLocaleString()}`}
+                  className='px-2 py-1 rounded text-[10px] font-black uppercase bg-zinc-800 hover:bg-zinc-700 text-amber-300 border border-zinc-600 cursor-pointer'
+                >
+                  RESTORE
+                </button>
+              )}
+
+              <button
+                type='button'
+                onClick={handleExportAllConfig}
+                title='Exporter toutes les configurations, presets, kits, samples, chaînes et mappings (.json)'
+                className='px-2 py-1 rounded text-[10px] font-black uppercase bg-zinc-800 hover:bg-zinc-700 text-emerald-400 border border-zinc-600 cursor-pointer'
+              >
+                EXPORT ALL
+              </button>
+
+              <button
+                type='button'
+                onClick={() => fullBackupInputRef.current?.click()}
+                title='Importer un fichier de sauvegarde complète (.json)'
+                className='px-2 py-1 rounded text-[10px] font-black uppercase bg-zinc-800 hover:bg-zinc-700 text-cyan-300 border border-zinc-600 cursor-pointer'
+              >
+                IMPORT ALL
+              </button>
+
+              <input
+                ref={fullBackupInputRef}
+                type='file'
+                accept='.json,application/json'
+                onChange={handleImportAllConfig}
+                className='hidden'
+              />
+            </div>
             </div>
           </div>
         </div>
@@ -2608,20 +2975,6 @@ export default function App() {
               >
                 <Zap className='w-3.5 h-3.5' /> TAP
               </button>
-              <button
-                onClick={handleExportPreset}
-                title='Export Current Pattern (.json)'
-                className='min-h-10 px-3 rounded-lg text-[10px] font-black tracking-wider uppercase bg-zinc-700 hover:bg-zinc-600 text-amber-400 border border-zinc-900 shadow active:translate-y-0.5 cursor-pointer'
-              >
-                SAVE JSON
-              </button>
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                title='Load Pattern from File (.json)'
-                className='min-h-10 px-3 rounded-lg text-[10px] font-black tracking-wider uppercase bg-zinc-700 hover:bg-zinc-600 text-emerald-400 border border-zinc-900 shadow active:translate-y-0.5 cursor-pointer'
-              >
-                LOAD JSON
-              </button>
               <input
                 ref={fileInputRef}
                 type='file'
@@ -2660,9 +3013,6 @@ export default function App() {
             </button>
             {/* Part Mute / Solo & Kit Selector Strip */}
             <div className='flex flex-wrap items-center gap-1.5'>
-              <span className='text-[10px] font-black uppercase tracking-wider text-zinc-400'>
-                LANE EDIT & MIXER:
-              </span>
               <div className='flex items-center gap-1 bg-zinc-900 rounded-lg px-2 py-1 border border-zinc-700'>
                 <span className='text-[9px] font-black uppercase tracking-wider text-amber-400'>
                   Kit:
@@ -3015,47 +3365,133 @@ export default function App() {
 
           {/* 16-STEP SEQUENCER BUTTONS */}
           <div className='grid grid-cols-4 sm:grid-cols-8 lg:grid-cols-16 gap-1.5'>
-            {sequencerSteps.map(({ stepIdx, isActive, bassLabel }) => {
+            {sequencerSteps.map(({ stepIdx, isActive, repeatCount, bassLabel }) => {
               const isCurrent = currentStep === stepIdx;
               const isBeatStart = stepIdx % 4 === 0;
+              const isMenuOpen = configuringStepModal?.stepIdx === stepIdx;
 
               return (
-                <button
-                  key={stepIdx}
-                  onClick={() => toggleStep(stepIdx)}
-                  className={`relative h-8 sm:h-10 lg:h-11 rounded-lg flex flex-col items-center justify-between p-1 border sm:p-1 border transition cursor-pointer ${
-                    isActive
-                      ? activeTrack === "DRUM"
-                        ? "bg-amber-500/20 border-amber-400 text-amber-300"
-                        : "bg-orange-500/25 border-orange-400 text-orange-300"
-                      : isBeatStart
-                        ? "bg-zinc-900 border-zinc-600 text-zinc-400 hover:border-zinc-500"
-                        : "bg-zinc-900/70 border-zinc-800 text-zinc-500 hover:border-zinc-600"
-                  } ${isCurrent ? "ring-2 ring-white scale-[1.03]" : ""}`}
-                >
-                  {/* Step LED */}
-                  <span
-                    className={`w-2 h-2 rounded-full transition-all ${
-                      isCurrent
-                        ? "bg-emerald-400 shadow-[0_0_8px_#34d399]"
-                        : isActive
-                          ? "bg-amber-400 shadow-[0_0_6px_#fbbf24]"
-                          : "bg-zinc-700"
-                    }`}
-                  />
+                <div key={stepIdx} className='relative'>
+                  <button
+                    onMouseDown={() => handleStepPressStart(stepIdx)}
+                    onMouseUp={handleStepPressEnd}
+                    onMouseLeave={handleStepPressEnd}
+                    onTouchStart={() => handleStepPressStart(stepIdx)}
+                    onTouchEnd={handleStepPressEnd}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setConfiguringStepModal({
+                        stepIdx,
+                        track: activeTrack,
+                        voice: selectedDrumVoice,
+                      });
+                    }}
+                    onClick={() => {
+                      // Ignore le clic simple si l'appui long (> 1s) vient d'ouvrir le menu
+                      if (stepLongPressedRef.current) {
+                        stepLongPressedRef.current = false;
+                        return;
+                      }
+                      toggleStep(stepIdx);
+                    }}
+                    className={`w-full relative h-8 sm:h-10 lg:h-11 rounded-lg flex flex-col items-center justify-between p-1 border transition cursor-pointer ${
+                      isActive
+                        ? activeTrack === "DRUM"
+                          ? "bg-amber-500/20 border-amber-400 text-amber-300"
+                          : "bg-orange-500/25 border-orange-400 text-orange-300"
+                        : isBeatStart
+                          ? "bg-zinc-900 border-zinc-600 text-zinc-400 hover:border-zinc-500"
+                          : "bg-zinc-900/70 border-zinc-800 text-zinc-500 hover:border-zinc-600"
+                    } ${isCurrent ? "ring-2 ring-white scale-[1.03]" : ""}`}
+                  >
+                    {/* Step LED + Badge Ratchet (x2, x3, x4...) */}
+                    <div className='w-full flex items-center justify-between px-0.5'>
+                      <span
+                        className={`w-2 h-2 rounded-full transition-all ${
+                          isCurrent
+                            ? "bg-emerald-400 shadow-[0_0_8px_#34d399]"
+                            : isActive
+                              ? "bg-amber-400 shadow-[0_0_6px_#fbbf24]"
+                              : "bg-zinc-700"
+                        }`}
+                      />
+                      {repeatCount > 1 && (
+                        <span className='text-[8px] font-mono font-black px-1 rounded bg-amber-400 text-zinc-950 leading-tight'>
+                          x{repeatCount}
+                        </span>
+                      )}
+                    </div>
 
-                  {/* Bass Note Badge if in Bass Mode */}
-                  {bassLabel && (
-                    <span className='text-[9px] font-mono font-black leading-none text-orange-300'>
-                      {bassLabel}
+                    {/* Bass Note Badge if in Bass Mode */}
+                    {bassLabel && (
+                      <span className='text-[9px] font-mono font-black leading-none text-orange-300'>
+                        {bassLabel}
+                      </span>
+                    )}
+
+                    {/* Step Number */}
+                    <span className='text-[8px] sm:text-[9px] font-mono font-bold opacity-80'>
+                      {stepIdx + 1}
                     </span>
-                  )}
+                  </button>
 
-                  {/* Step Number */}
-                  <span className='text-[8px] sm:text-[9px] font-mono font-bold opacity-80'>
-                    {stepIdx + 1}
-                  </span>
-                </button>
+                  {/* POPOVER DE CONFIGURATION DIRECTE SUR LE PAS (APPUI > 1s) */}
+                  {isMenuOpen && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className='absolute z-50 left-1/2 -translate-x-1/2 bottom-12 w-44 bg-zinc-950 border-2 border-amber-400 rounded-xl shadow-2xl p-2 flex flex-col gap-1.5'
+                    >
+                      <div className='flex items-center justify-between border-b border-zinc-800 pb-1 text-[9px] font-black text-amber-400'>
+                        <span>STEP {stepIdx + 1} REPEAT</span>
+                        <button
+                          type='button'
+                          onClick={() => setConfiguringStepModal(null)}
+                          className='text-zinc-400 hover:text-white px-1 cursor-pointer'
+                        >
+                          ✕
+                        </button>
+                      </div>
+
+                      {/* Boutons rapides x1 à x8 */}
+                      <div className='grid grid-cols-4 gap-1'>
+                        {[1, 2, 3, 4, 5, 6, 7, 8].map((mult) => (
+                          <button
+                            key={mult}
+                            type='button'
+                            onClick={() => setStepRepeatCount(stepIdx, mult)}
+                            className={`py-1 rounded text-[10px] font-mono font-black cursor-pointer border ${
+                              repeatCount === mult
+                                ? "bg-amber-400 text-zinc-950 border-amber-200"
+                                : "bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border-zinc-700"
+                            }`}
+                          >
+                            x{mult}
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* Champ libre pour 9, 10, 12, 16... */}
+                      <div className='flex items-center justify-between gap-1 pt-1 border-t border-zinc-800 text-[9px] font-mono text-zinc-300'>
+                        <span>Custom:</span>
+                        <input
+                          type='number'
+                          min={1}
+                          max={16}
+                          defaultValue={Math.max(1, repeatCount)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              setStepRepeatCount(stepIdx, e.currentTarget.value);
+                            }
+                          }}
+                          onBlur={(e) =>
+                            setStepRepeatCount(stepIdx, e.target.value)
+                          }
+                          className='w-12 bg-zinc-900 text-amber-400 text-center font-bold px-1 py-0.5 rounded border border-zinc-700'
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
               );
             })}
           </div>
@@ -3065,262 +3501,7 @@ export default function App() {
             LOWER DECK: PRESET/BANK MANAGEMENT + 13 RUBBERIZED CHROMATIC PADS
            ===================================================================== */}
         <div className='relative grid grid-cols-1 gap-2 md:grid-cols-12 md:gap-3 items-stretch'>
-          {/* PRESET STORE & CHAIN MODE */}
-          <div className='md:col-span-4 bg-zinc-400/50 rounded-2xl p-2 sm:p-2.5 border border-zinc-500/40 shadow-inner flex flex-col justify-between gap-2'>
-            <div className='flex items-center justify-between'>
-              <span className='text-[10px] font-black uppercase tracking-widest text-zinc-800'>
-                Preset &amp; Chain
-              </span>
-            </div>
-
-            <div className='grid grid-cols-1 lg:grid-cols-1 gap-2'>
-              {/* --- STORE PERSONNEL (LOCALSTORAGE) --- */}
-              <div className='bg-zinc-900/90 border border-zinc-700 rounded-lg p-2 flex flex-col gap-1.5 mt-1'>
-
-                <div className='flex items-center justify-between'>
-                    <span className='text-[9px] font-black uppercase tracking-wider text-amber-400'>
-                      My Preset Store ({userPresets.length})
-                    </span>
-                    <div className='flex items-center gap-2'>
-                      <button
-                        type='button'
-                        onClick={() => storeFileInputRef.current?.click()}
-                        title='Importer un preset ou une bibliothèque (.json) dans le Store'
-                        className='text-[9px] font-bold text-amber-400 hover:underline cursor-pointer'
-                      >
-                        IMPORT (.JSON)
-                      </button>
-                      {userPresets.length > 0 && (
-                        <button
-                          type='button'
-                          onClick={exportAllUserPresetsToFile}
-                          title='Télécharger toute la bibliothèque personnelle (.json)'
-                          className='text-[9px] font-bold text-emerald-400 hover:underline cursor-pointer'
-                        >
-                          EXPORT ALL
-                        </button>
-                      )}
-                      <input
-                        ref={storeFileInputRef}
-                        type='file'
-                        accept='.json,application/json'
-                        onChange={handleImportToStore}
-                        className='hidden'
-                      />
-                    </div>
-                  </div>
-
-                {/* Ligne 1 : Nommer + Sauvegarder dans le navigateur */}
-                <div className='flex items-center gap-1'>
-                  <input
-                    type='text'
-                    value={customPresetName}
-                    onChange={(e) => setCustomPresetName(e.target.value)}
-                    placeholder='Nom du preset...'
-                    className='flex-1 min-w-0 bg-zinc-950 text-zinc-200 text-[10px] px-2 py-1 rounded border border-zinc-700 focus:outline-none focus:border-amber-500'
-                  />
-                  <button
-                    type='button'
-                    onClick={handleSaveToStore}
-                    title='Sauvegarder le pattern actif dans le navigateur'
-                    className='px-2 py-1 text-[10px] font-black uppercase bg-amber-500 hover:bg-amber-400 text-zinc-950 rounded shadow active:translate-y-0.5 cursor-pointer whitespace-nowrap'
-                  >
-                    + STORE
-                  </button>
-                </div>
-
-                {/* Ligne 2 : Sélecteur des presets sauvegardés + Télécharger / Supprimer */}
-                <div className='flex items-center gap-1'>
-                  <select
-                    value={selectedUserPresetUid}
-                    onChange={(e) => handleLoadFromStore(e.target.value)}
-                    className='flex-1 min-w-0 bg-zinc-950 text-zinc-200 text-[10px] px-1.5 py-1 rounded border border-zinc-700 focus:outline-none focus:border-amber-500'
-                  >
-                    <option value=''>
-                      {userPresets.length === 0
-                        ? "-- Aucun preset sauvegardé --"
-                        : "-- Charger un preset sauvé --"}
-                    </option>
-                    {userPresets.map((up) => (
-                      <option key={up.uid} value={up.uid}>
-                        {up.name} ({up.bpm} BPM)
-                      </option>
-                    ))}
-                  </select>
-
-                  <button
-                    type='button'
-                    disabled={!selectedUserPresetUid}
-                    onClick={handleDownloadStoreItem}
-                    title='Télécharger ce preset (.json)'
-                    className='px-2 py-1 text-[10px] font-bold uppercase bg-zinc-700 hover:bg-zinc-600 disabled:opacity-40 text-emerald-400 rounded border border-zinc-800 cursor-pointer'
-                  >
-                    DL
-                  </button>
-
-                  <button
-                    type='button'
-                    disabled={!selectedUserPresetUid}
-                    onClick={handleDeleteFromStore}
-                    title='Supprimer ce preset du navigateur'
-                    className='px-2 py-1 text-[10px] font-bold uppercase bg-zinc-700 hover:bg-red-700 disabled:opacity-40 text-red-400 hover:text-white rounded border border-zinc-800 cursor-pointer'
-                  >
-                    ✕
-                  </button>
-                </div>
-              </div>
-              {/* --- STORE PERSONNEL DES 8 BANK SLOTS --- */}
-              <div className='bg-zinc-900/90 border border-zinc-700 rounded-lg p-2 flex flex-col gap-1.5 mt-2'>
-                <div className='flex items-center justify-between'>
-                  <span className='text-[9px] font-black uppercase tracking-wider text-orange-400'>
-                    Bank Slots Store ({userBanks.length})
-                  </span>
-                  <div className='flex items-center gap-2'>
-                    <button
-                      type='button'
-                      onClick={handleDownloadBank}
-                      title='Exporter la configuration actuelle des 8 slots (.json)'
-                      className='text-[9px] font-bold text-amber-400 hover:underline cursor-pointer'
-                    >
-                      EXPORT BANK
-                    </button>
-                    <button
-                      type='button'
-                      onClick={() => bankFileInputRef.current?.click()}
-                      title='Importer une configuration de 8 slots (.json)'
-                      className='text-[9px] font-bold text-emerald-400 hover:underline cursor-pointer'
-                    >
-                      IMPORT BANK
-                    </button>
-                    <input
-                      ref={bankFileInputRef}
-                      type='file'
-                      accept='.json,application/json'
-                      onChange={handleImportBank}
-                      className='hidden'
-                    />
-                  </div>
-                </div>
-
-                {/* Ligne 1 : Nommer + Sauvegarder les 8 slots */}
-                <div className='flex items-center gap-1'>
-                  <input
-                    type='text'
-                    value={customBankName}
-                    onChange={(e) => setCustomBankName(e.target.value)}
-                    placeholder='Nom du set de 8 slots...'
-                    className='flex-1 min-w-0 bg-zinc-950 text-zinc-200 text-[10px] px-2 py-1 rounded border border-zinc-700 focus:outline-none focus:border-orange-500'
-                  />
-                  <button
-                    type='button'
-                    onClick={handleSaveBankToStore}
-                    title="Sauvegarder l'assignation des 8 slots dans le navigateur"
-                    className='px-2 py-1 text-[10px] font-black uppercase bg-orange-500 hover:bg-orange-400 text-zinc-950 rounded shadow active:translate-y-0.5 cursor-pointer whitespace-nowrap'
-                  >
-                    + BANK
-                  </button>
-                </div>
-
-                {/* Ligne 2 : Charger / Supprimer un set sauvegardé */}
-                <div className='flex items-center gap-1'>
-                  <select
-                    value={selectedUserBankUid}
-                    onChange={(e) => handleLoadBankFromStore(e.target.value)}
-                    className='flex-1 min-w-0 bg-zinc-950 text-zinc-200 text-[10px] px-1.5 py-1 rounded border border-zinc-700 focus:outline-none focus:border-orange-500'
-                  >
-                    <option value=''>
-                      {userBanks.length === 0
-                        ? "-- Aucune bank sauvegardée --"
-                        : "-- Charger un set de 8 slots --"}
-                    </option>
-                    {userBanks.map((ub) => (
-                      <option key={ub.uid} value={ub.uid}>
-                        {ub.name}
-                      </option>
-                    ))}
-                  </select>
-
-                  <button
-                    type='button'
-                    disabled={!selectedUserBankUid}
-                    onClick={handleDeleteBankFromStore}
-                    title='Supprimer cette bank du navigateur'
-                    className='px-2 py-1 text-[10px] font-bold uppercase bg-zinc-700 hover:bg-red-700 disabled:opacity-40 text-red-400 hover:text-white rounded border border-zinc-800 cursor-pointer'
-                  >
-                    ✕
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div className='md:col-span-8 flex min-w-0 flex-col gap-2'>
-            {/* --- MAPPING UNIVERSEL (LPD8 / MIDI + CLAVIER + MANETTE) --- */}
-            <div className="bg-zinc-900 border border-zinc-700 rounded-lg p-2.5 mb-2 text-[10px] text-zinc-200 flex flex-col gap-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2 font-mono">
-                  <span className={midiConnected ? 'text-emerald-400 font-bold' : 'text-zinc-400'}>
-                    MIDI: {midiConnected ? midiDeviceName : 'Off'}
-                  </span>
-                  <span className="text-zinc-600">|</span>
-                  <span className={gamepadName ? 'text-emerald-400 font-bold' : 'text-zinc-400'}>
-                    PAD: {gamepadName ? gamepadName.slice(0, 20) : 'Off'}
-                  </span>
-                  {lastInputSource && (
-                    <span className="text-amber-400">Last: {lastInputSource}</span>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={connectMidiController}
-                    className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-amber-400 font-black uppercase border border-zinc-600 cursor-pointer"
-                  >
-                    SCAN MIDI
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setBindings(DEFAULT_BINDINGS)}
-                    className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-bold uppercase border border-zinc-600 cursor-pointer"
-                  >
-                    RESET MAP
-                  </button>
-                </div>
-              </div>
-
-              {/* Sélecteur de cible + bouton LEARN */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                <select
-                  value={selectedLearnTarget}
-                  onChange={(e) => setSelectedLearnTarget(e.target.value)}
-                  className="bg-zinc-950 text-zinc-200 text-[10px] px-2 py-1 rounded border border-zinc-700 focus:outline-none focus:border-amber-500"
-                >
-                  {CONTROL_TARGETS.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.label} ({(bindings[t.id] || []).join(', ') || 'aucun'})
-                    </option>
-                  ))}
-                </select>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    setLearningTargetId((prev) =>
-                      prev === selectedLearnTarget ? null : selectedLearnTarget
-                    )
-                  }
-                  className={`px-2.5 py-1 rounded font-black uppercase cursor-pointer ${
-                    learningTargetId === selectedLearnTarget
-                      ? 'bg-red-600 text-white animate-pulse'
-                      : 'bg-amber-500 hover:bg-amber-400 text-zinc-950'
-                  }`}
-                >
-                  {learningTargetId === selectedLearnTarget
-                    ? 'APPUYEZ / TOURNEZ...'
-                    : 'LEARN'}
-                </button>
-              </div>
-            </div>
+          <div className='md:col-span-12 flex min-w-0 flex-col gap-2'>
             {/* --- 8 QUICK-ACCESS PRESET BANK BUTTONS --- */}
             <div className='bg-zinc-900 p-2 sm:p-3 rounded-lg border border-zinc-700 shadow-inner'>
               <div className='flex justify-between items-center mb-2'>
@@ -3432,11 +3613,7 @@ export default function App() {
                 })}
               </div>
             </div>
-          </div>
-          {/* --- MODE CHAÎNE / SONG (PROGRAMMATION DES BANK SLOTS) --- */}
-                    <div className='md:col-span-12 bg-zinc-900 rounded-2xl p-2 sm:p-3 lg:p-3 shadow-[inset_0_3px_10px_rgba(0,0,0,0.9)] border-2 border-zinc-700 flex flex-col justify-between'>
-
-          <div className='bg-zinc-900/90 border border-zinc-700 rounded-lg p-2 flex flex-col gap-1.5 mt-2'>
+                      <div className='bg-zinc-900/90 border border-zinc-700 rounded-lg p-2 flex flex-col gap-1.5 mt-2'>
             <div className='flex items-center justify-between gap-1'>
               <span className='text-[9px] font-black uppercase tracking-wider text-emerald-400'>
                 Song Chain ({songChain.length} steps)
@@ -3704,6 +3881,296 @@ export default function App() {
                   </button>
                 );
               })}
+            </div>
+          </div>
+          {/* PRESET STORE & CHAIN MODE */}
+          <div className='md:col-span-12 bg-zinc-400/50 rounded-2xl p-2 sm:p-2.5 border border-zinc-500/40 shadow-inner flex flex-col justify-between gap-2'>
+            <div className='flex items-center justify-between gap-2'>
+              <span className='text-[10px] font-black uppercase tracking-widest text-zinc-800'>
+                Save manager Preset &amp; Chain
+              </span>
+
+              <button
+                type='button'
+                onClick={() => setShowLegacyStoreMenu((v) => !v)}
+                aria-expanded={showLegacyStoreMenu}
+                className='px-2 py-0.5 rounded bg-zinc-900 hover:bg-zinc-800 text-amber-400 text-[9px] font-black uppercase tracking-wider border border-zinc-700 cursor-pointer flex items-center gap-1'
+              >
+                <span>{showLegacyStoreMenu ? "▾" : "▸"}</span>
+                <span>Stores / Single JSON</span>
+              </button>
+            </div>
+
+            {showLegacyStoreMenu && (
+              <div className='flex flex-col gap-2 bg-zinc-950/60 p-2 rounded-xl border border-zinc-700/70'>
+                {/* --- EXPORT / IMPORT CURRENT PRESET --- */}
+                <div className='flex items-center justify-between gap-1.5 bg-zinc-900/90 border border-zinc-800 rounded-lg px-2 py-1.5'>
+                  <span className='text-[9px] font-black uppercase tracking-wider text-zinc-400'>
+                    Current Preset
+                  </span>
+                  <div className='flex items-center gap-1'>
+                    <button
+                      type='button'
+                      onClick={handleExportPreset}
+                      title='Export Current Preset (.json)'
+                      className='px-2 py-0.5 rounded text-[9px] font-black uppercase bg-zinc-800 hover:bg-zinc-700 text-amber-400 border border-zinc-700 cursor-pointer'
+                    >
+                      EXPORT PRESET
+                    </button>
+                    <button
+                      type='button'
+                      onClick={() => fileInputRef.current?.click()}
+                      title='Load Preset from File (.json)'
+                      className='px-2 py-0.5 rounded text-[9px] font-black uppercase bg-zinc-800 hover:bg-zinc-700 text-emerald-400 border border-zinc-700 cursor-pointer'
+                    >
+                      IMPORT PRESET
+                    </button>
+                  </div>
+                </div>
+
+                {/* --- STORE PERSONNEL (LOCALSTORAGE) --- */}
+                <div className='bg-zinc-900/90 border border-zinc-700 rounded-lg p-2 flex flex-col gap-1.5'>
+                  <div className='flex items-center justify-between'>
+                    <span className='text-[9px] font-black uppercase tracking-wider text-amber-400'>
+                      My Preset Store ({userPresets.length})
+                    </span>
+                    <div className='flex items-center gap-2'>
+                      <button
+                        type='button'
+                        onClick={() => storeFileInputRef.current?.click()}
+                        title='Importer un preset ou une bibliothèque (.json) dans le Store'
+                        className='text-[9px] font-bold text-amber-400 hover:underline cursor-pointer'
+                      >
+                        IMPORT (.JSON)
+                      </button>
+                      {userPresets.length > 0 && (
+                        <button
+                          type='button'
+                          onClick={exportAllUserPresetsToFile}
+                          title='Télécharger toute la bibliothèque personnelle (.json)'
+                          className='text-[9px] font-bold text-emerald-400 hover:underline cursor-pointer'
+                        >
+                          EXPORT ALL
+                        </button>
+                      )}
+                      <input
+                        ref={storeFileInputRef}
+                        type='file'
+                        accept='.json,application/json'
+                        onChange={handleImportToStore}
+                        className='hidden'
+                      />
+                    </div>
+                  </div>
+
+                  <div className='flex items-center gap-1'>
+                    <input
+                      type='text'
+                      value={customPresetName}
+                      onChange={(e) => setCustomPresetName(e.target.value)}
+                      placeholder='Nom du preset...'
+                      className='flex-1 min-w-0 bg-zinc-950 text-zinc-200 text-[10px] px-2 py-1 rounded border border-zinc-700 focus:outline-none focus:border-amber-500'
+                    />
+                    <button
+                      type='button'
+                      onClick={handleSaveToStore}
+                      title='Sauvegarder le pattern actif dans le navigateur'
+                      className='px-2 py-1 text-[10px] font-black uppercase bg-amber-500 hover:bg-amber-400 text-zinc-950 rounded shadow active:translate-y-0.5 cursor-pointer whitespace-nowrap'
+                    >
+                      + STORE
+                    </button>
+                  </div>
+
+                  <div className='flex items-center gap-1'>
+                    <select
+                      value={selectedUserPresetUid}
+                      onChange={(e) => handleLoadFromStore(e.target.value)}
+                      className='flex-1 min-w-0 bg-zinc-950 text-zinc-200 text-[10px] px-1.5 py-1 rounded border border-zinc-700 focus:outline-none focus:border-amber-500'
+                    >
+                      <option value=''>
+                        {userPresets.length === 0
+                          ? "-- Aucun preset sauvegardé --"
+                          : "-- Charger un preset sauvé --"}
+                      </option>
+                      {userPresets.map((up) => (
+                        <option key={up.uid} value={up.uid}>
+                          {up.name} ({up.bpm} BPM)
+                        </option>
+                      ))}
+                    </select>
+
+                    <button
+                      type='button'
+                      disabled={!selectedUserPresetUid}
+                      onClick={handleDownloadStoreItem}
+                      title='Télécharger ce preset (.json)'
+                      className='px-2 py-1 text-[10px] font-bold uppercase bg-zinc-700 hover:bg-zinc-600 disabled:opacity-40 text-emerald-400 rounded border border-zinc-800 cursor-pointer'
+                    >
+                      DL
+                    </button>
+
+                    <button
+                      type='button'
+                      disabled={!selectedUserPresetUid}
+                      onClick={handleDeleteFromStore}
+                      title='Supprimer ce preset du navigateur'
+                      className='px-2 py-1 text-[10px] font-bold uppercase bg-zinc-700 hover:bg-red-700 disabled:opacity-40 text-red-400 hover:text-white rounded border border-zinc-800 cursor-pointer'
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </div>
+
+                {/* --- STORE PERSONNEL DES 8 BANK SLOTS --- */}
+                <div className='bg-zinc-900/90 border border-zinc-700 rounded-lg p-2 flex flex-col gap-1.5'>
+                  <div className='flex items-center justify-between'>
+                    <span className='text-[9px] font-black uppercase tracking-wider text-orange-400'>
+                      Bank Slots Store ({userBanks.length})
+                    </span>
+                    <div className='flex items-center gap-2'>
+                      <button
+                        type='button'
+                        onClick={handleDownloadBank}
+                        title='Exporter la configuration actuelle des 8 slots (.json)'
+                        className='text-[9px] font-bold text-amber-400 hover:underline cursor-pointer'
+                      >
+                        EXPORT BANK
+                      </button>
+                      <button
+                        type='button'
+                        onClick={() => bankFileInputRef.current?.click()}
+                        title='Importer une configuration de 8 slots (.json)'
+                        className='text-[9px] font-bold text-emerald-400 hover:underline cursor-pointer'
+                      >
+                        IMPORT BANK
+                      </button>
+                      <input
+                        ref={bankFileInputRef}
+                        type='file'
+                        accept='.json,application/json'
+                        onChange={handleImportBank}
+                        className='hidden'
+                      />
+                    </div>
+                  </div>
+
+                  <div className='flex items-center gap-1'>
+                    <input
+                      type='text'
+                      value={customBankName}
+                      onChange={(e) => setCustomBankName(e.target.value)}
+                      placeholder='Nom du set de 8 slots...'
+                      className='flex-1 min-w-0 bg-zinc-950 text-zinc-200 text-[10px] px-2 py-1 rounded border border-zinc-700 focus:outline-none focus:border-orange-500'
+                    />
+                    <button
+                      type='button'
+                      onClick={handleSaveBankToStore}
+                      title="Sauvegarder l'assignation des 8 slots dans le navigateur"
+                      className='px-2 py-1 text-[10px] font-black uppercase bg-orange-500 hover:bg-orange-400 text-zinc-950 rounded shadow active:translate-y-0.5 cursor-pointer whitespace-nowrap'
+                    >
+                      + BANK
+                    </button>
+                  </div>
+
+                  <div className='flex items-center gap-1'>
+                    <select
+                      value={selectedUserBankUid}
+                      onChange={(e) => handleLoadBankFromStore(e.target.value)}
+                      className='flex-1 min-w-0 bg-zinc-950 text-zinc-200 text-[10px] px-1.5 py-1 rounded border border-zinc-700 focus:outline-none focus:border-orange-500'
+                    >
+                      <option value=''>
+                        {userBanks.length === 0
+                          ? "-- Aucune bank sauvegardée --"
+                          : "-- Charger un set de 8 slots --"}
+                      </option>
+                      {userBanks.map((ub) => (
+                        <option key={ub.uid} value={ub.uid}>
+                          {ub.name}
+                        </option>
+                      ))}
+                    </select>
+
+                    <button
+                      type='button'
+                      disabled={!selectedUserBankUid}
+                      onClick={handleDeleteBankFromStore}
+                      title='Supprimer cette bank du navigateur'
+                      className='px-2 py-1 text-[10px] font-bold uppercase bg-zinc-700 hover:bg-red-700 disabled:opacity-40 text-red-400 hover:text-white rounded border border-zinc-800 cursor-pointer'
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+          {/* --- MAPPING UNIVERSEL (LPD8 / MIDI + CLAVIER + MANETTE) --- */}
+          <div className='md:col-span-12 bg-zinc-900 rounded-2xl p-2 sm:p-3 lg:p-3 shadow-[inset_0_3px_10px_rgba(0,0,0,0.9)] border-2 border-zinc-700 flex flex-col justify-between'>
+            <div className="bg-zinc-900 border border-zinc-700 rounded-lg p-2.5 mb-2 text-[10px] text-zinc-200 flex flex-col gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2 font-mono">
+                  <span className={midiConnected ? 'text-emerald-400 font-bold' : 'text-zinc-400'}>
+                    MIDI: {midiConnected ? midiDeviceName : 'Off'}
+                  </span>
+                  <span className="text-zinc-600">|</span>
+                  <span className={gamepadName ? 'text-emerald-400 font-bold' : 'text-zinc-400'}>
+                    PAD: {gamepadName ? gamepadName.slice(0, 20) : 'Off'}
+                  </span>
+                  {lastInputSource && (
+                    <span className="text-amber-400">Last: {lastInputSource}</span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={connectMidiController}
+                    className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-amber-400 font-black uppercase border border-zinc-600 cursor-pointer"
+                  >
+                    SCAN MIDI
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBindings(DEFAULT_BINDINGS)}
+                    className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-bold uppercase border border-zinc-600 cursor-pointer"
+                  >
+                    RESET MAP
+                  </button>
+                </div>
+              </div>
+
+              {/* Sélecteur de cible + bouton LEARN */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <select
+                  value={selectedLearnTarget}
+                  onChange={(e) => setSelectedLearnTarget(e.target.value)}
+                  className="bg-zinc-950 text-zinc-200 text-[10px] px-2 py-1 rounded border border-zinc-700 focus:outline-none focus:border-amber-500"
+                >
+                  {CONTROL_TARGETS.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.label} ({(bindings[t.id] || []).join(', ') || 'aucun'})
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLearningTargetId((prev) =>
+                      prev === selectedLearnTarget ? null : selectedLearnTarget
+                    )
+                  }
+                  className={`px-2.5 py-1 rounded font-black uppercase cursor-pointer ${
+                    learningTargetId === selectedLearnTarget
+                      ? 'bg-red-600 text-white animate-pulse'
+                      : 'bg-amber-500 hover:bg-amber-400 text-zinc-950'
+                  }`}
+                >
+                  {learningTargetId === selectedLearnTarget
+                    ? 'APPUYEZ / TOURNEZ...'
+                    : 'LEARN'}
+                </button>
+              </div>
             </div>
           </div>
         </div>
