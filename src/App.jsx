@@ -4183,11 +4183,7 @@ export default function App() {
           Built with ❤️ for all old school gear community. Free and open-source.
         </p>
         <p style={{ margin: 0 }}>
-          {/* Need more gear? Support this project by shopping through these
-          affiliate links at no extra cost to you: */}
-          Thank you BOSS for providing us with quality material, I hope this
-          application will be useful and support your work. Unofficial inspired rhythm & bass synth emulator — not affiliated with or endorsed by Roland/BOSS
-          <br />
+          Unofficial inspired rhythm & bass synth emulator — not affiliated with or endorsed by Roland/BOSS
         </p>
       </div>
     </div>
