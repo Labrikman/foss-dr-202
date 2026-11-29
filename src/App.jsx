@@ -2573,62 +2573,6 @@ export default function App() {
               >
                 Support Labrikman 🧱
               </a>
-              {/* BOUTONS SAUVEGARDE / RESTAURATION / EXPORT / IMPORT GLOBAL */}
-            <div className='flex flex-wrap items-center gap-1 bg-zinc-900/90 px-2 py-1 rounded-xl border border-zinc-700 shadow-inner'>
-              <button
-                type='button'
-                onClick={handleSaveAllConfig}
-                title={
-                  lastBackupDate
-                    ? `Sauvegarder toute la config (Dernière : ${new Date(
-                        lastBackupDate
-                      ).toLocaleString()})`
-                    : "Sauvegarder toutes les configurations et paramètres dans le navigateur"
-                }
-                className='px-2 py-1 rounded text-[10px] font-black uppercase bg-amber-500 hover:bg-amber-400 text-zinc-950 cursor-pointer'
-              >
-                SAVE ALL
-              </button>
-
-              {lastBackupDate && (
-                <button
-                  type='button'
-                  onClick={handleRestoreSavedAllConfig}
-                  title={`Restaurer la sauvegarde locale du ${new Date(
-                    lastBackupDate
-                  ).toLocaleString()}`}
-                  className='px-2 py-1 rounded text-[10px] font-black uppercase bg-zinc-800 hover:bg-zinc-700 text-amber-300 border border-zinc-600 cursor-pointer'
-                >
-                  RESTORE
-                </button>
-              )}
-
-              <button
-                type='button'
-                onClick={handleExportAllConfig}
-                title='Exporter toutes les configurations, presets, kits, samples, chaînes et mappings (.json)'
-                className='px-2 py-1 rounded text-[10px] font-black uppercase bg-zinc-800 hover:bg-zinc-700 text-emerald-400 border border-zinc-600 cursor-pointer'
-              >
-                EXPORT ALL
-              </button>
-
-              <button
-                type='button'
-                onClick={() => fullBackupInputRef.current?.click()}
-                title='Importer un fichier de sauvegarde complète (.json)'
-                className='px-2 py-1 rounded text-[10px] font-black uppercase bg-zinc-800 hover:bg-zinc-700 text-cyan-300 border border-zinc-600 cursor-pointer'
-              >
-                IMPORT ALL
-              </button>
-
-              <input
-                ref={fullBackupInputRef}
-                type='file'
-                accept='.json,application/json'
-                onChange={handleImportAllConfig}
-                className='hidden'
-              />
-            </div>
             </div>
           </div>
         </div>
@@ -3883,7 +3827,76 @@ export default function App() {
               })}
             </div>
           </div>
-          {/* PRESET STORE & CHAIN MODE */}
+                    {/* --- MAPPING UNIVERSEL (LPD8 / MIDI + CLAVIER + MANETTE) --- */}
+          <div className='md:col-span-12 bg-zinc-900 rounded-2xl p-2 sm:p-3 lg:p-3 shadow-[inset_0_3px_10px_rgba(0,0,0,0.9)] border-2 border-zinc-700 flex flex-col justify-between'>
+            <div className="bg-zinc-900 border border-zinc-700 rounded-lg p-2.5 mb-2 text-[10px] text-zinc-200 flex flex-col gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2 font-mono">
+                  <span className={midiConnected ? 'text-emerald-400 font-bold' : 'text-zinc-400'}>
+                    MIDI: {midiConnected ? midiDeviceName : 'Off'}
+                  </span>
+                  <span className="text-zinc-600">|</span>
+                  <span className={gamepadName ? 'text-emerald-400 font-bold' : 'text-zinc-400'}>
+                    PAD: {gamepadName ? gamepadName.slice(0, 20) : 'Off'}
+                  </span>
+                  {lastInputSource && (
+                    <span className="text-amber-400">Last: {lastInputSource}</span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={connectMidiController}
+                    className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-amber-400 font-black uppercase border border-zinc-600 cursor-pointer"
+                  >
+                    SCAN MIDI
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBindings(DEFAULT_BINDINGS)}
+                    className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-bold uppercase border border-zinc-600 cursor-pointer"
+                  >
+                    RESET MAP
+                  </button>
+                </div>
+              </div>
+
+              {/* Sélecteur de cible + bouton LEARN */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <select
+                  value={selectedLearnTarget}
+                  onChange={(e) => setSelectedLearnTarget(e.target.value)}
+                  className="bg-zinc-950 text-zinc-200 text-[10px] px-2 py-1 rounded border border-zinc-700 focus:outline-none focus:border-amber-500"
+                >
+                  {CONTROL_TARGETS.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.label} ({(bindings[t.id] || []).join(', ') || 'aucun'})
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLearningTargetId((prev) =>
+                      prev === selectedLearnTarget ? null : selectedLearnTarget
+                    )
+                  }
+                  className={`px-2.5 py-1 rounded font-black uppercase cursor-pointer ${
+                    learningTargetId === selectedLearnTarget
+                      ? 'bg-red-600 text-white animate-pulse'
+                      : 'bg-amber-500 hover:bg-amber-400 text-zinc-950'
+                  }`}
+                >
+                  {learningTargetId === selectedLearnTarget
+                    ? 'APPUYEZ / TOURNEZ...'
+                    : 'LEARN'}
+                </button>
+              </div>
+            </div>
+          </div>
+          {/* PRESET STORE */}
           <div className='md:col-span-12 bg-zinc-400/50 rounded-2xl p-2 sm:p-2.5 border border-zinc-500/40 shadow-inner flex flex-col justify-between gap-2'>
             <div className='flex items-center justify-between gap-2'>
               <span className='text-[10px] font-black uppercase tracking-widest text-zinc-800'>
@@ -3903,6 +3916,62 @@ export default function App() {
 
             {showLegacyStoreMenu && (
               <div className='flex flex-col gap-2 bg-zinc-950/60 p-2 rounded-xl border border-zinc-700/70'>
+                {/* BOUTONS SAUVEGARDE / RESTAURATION / EXPORT / IMPORT GLOBAL */}
+                <div className='flex flex-wrap items-center gap-1 bg-zinc-900/90 px-2 py-1 rounded-xl border border-zinc-700 shadow-inner'>
+                  <button
+                    type='button'
+                    onClick={handleSaveAllConfig}
+                    title={
+                      lastBackupDate
+                        ? `Sauvegarder toute la config (Dernière : ${new Date(
+                            lastBackupDate
+                          ).toLocaleString()})`
+                        : "Sauvegarder toutes les configurations et paramètres dans le navigateur"
+                    }
+                    className='px-2 py-1 rounded text-[10px] font-black uppercase bg-amber-500 hover:bg-amber-400 text-zinc-950 cursor-pointer'
+                  >
+                    SAVE ALL
+                  </button>
+
+                  {lastBackupDate && (
+                    <button
+                      type='button'
+                      onClick={handleRestoreSavedAllConfig}
+                      title={`Restaurer la sauvegarde locale du ${new Date(
+                        lastBackupDate
+                      ).toLocaleString()}`}
+                      className='px-2 py-1 rounded text-[10px] font-black uppercase bg-zinc-800 hover:bg-zinc-700 text-amber-300 border border-zinc-600 cursor-pointer'
+                    >
+                      RESTORE
+                    </button>
+                  )}
+
+                  <button
+                    type='button'
+                    onClick={handleExportAllConfig}
+                    title='Exporter toutes les configurations, presets, kits, samples, chaînes et mappings (.json)'
+                    className='px-2 py-1 rounded text-[10px] font-black uppercase bg-zinc-800 hover:bg-zinc-700 text-emerald-400 border border-zinc-600 cursor-pointer'
+                  >
+                    EXPORT ALL
+                  </button>
+
+                  <button
+                    type='button'
+                    onClick={() => fullBackupInputRef.current?.click()}
+                    title='Importer un fichier de sauvegarde complète (.json)'
+                    className='px-2 py-1 rounded text-[10px] font-black uppercase bg-zinc-800 hover:bg-zinc-700 text-cyan-300 border border-zinc-600 cursor-pointer'
+                  >
+                    IMPORT ALL
+                  </button>
+
+                  <input
+                    ref={fullBackupInputRef}
+                    type='file'
+                    accept='.json,application/json'
+                    onChange={handleImportAllConfig}
+                    className='hidden'
+                  />
+                </div>
                 {/* --- EXPORT / IMPORT CURRENT PRESET --- */}
                 <div className='flex items-center justify-between gap-1.5 bg-zinc-900/90 border border-zinc-800 rounded-lg px-2 py-1.5'>
                   <span className='text-[9px] font-black uppercase tracking-wider text-zinc-400'>
@@ -3927,7 +3996,6 @@ export default function App() {
                     </button>
                   </div>
                 </div>
-
                 {/* --- STORE PERSONNEL (LOCALSTORAGE) --- */}
                 <div className='bg-zinc-900/90 border border-zinc-700 rounded-lg p-2 flex flex-col gap-1.5'>
                   <div className='flex items-center justify-between'>
@@ -4020,8 +4088,7 @@ export default function App() {
                     </button>
                   </div>
                 </div>
-
-                {/* --- STORE PERSONNEL DES 8 BANK SLOTS --- */}
+                {/* --- STORE PERSONNEL of 8 BANK SLOTS --- */}
                 <div className='bg-zinc-900/90 border border-zinc-700 rounded-lg p-2 flex flex-col gap-1.5'>
                   <div className='flex items-center justify-between'>
                     <span className='text-[9px] font-black uppercase tracking-wider text-orange-400'>
@@ -4104,87 +4171,41 @@ export default function App() {
               </div>
             )}
           </div>
-          {/* --- MAPPING UNIVERSEL (LPD8 / MIDI + CLAVIER + MANETTE) --- */}
-          <div className='md:col-span-12 bg-zinc-900 rounded-2xl p-2 sm:p-3 lg:p-3 shadow-[inset_0_3px_10px_rgba(0,0,0,0.9)] border-2 border-zinc-700 flex flex-col justify-between'>
-            <div className="bg-zinc-900 border border-zinc-700 rounded-lg p-2.5 mb-2 text-[10px] text-zinc-200 flex flex-col gap-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2 font-mono">
-                  <span className={midiConnected ? 'text-emerald-400 font-bold' : 'text-zinc-400'}>
-                    MIDI: {midiConnected ? midiDeviceName : 'Off'}
-                  </span>
-                  <span className="text-zinc-600">|</span>
-                  <span className={gamepadName ? 'text-emerald-400 font-bold' : 'text-zinc-400'}>
-                    PAD: {gamepadName ? gamepadName.slice(0, 20) : 'Off'}
-                  </span>
-                  {lastInputSource && (
-                    <span className="text-amber-400">Last: {lastInputSource}</span>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={connectMidiController}
-                    className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-amber-400 font-black uppercase border border-zinc-600 cursor-pointer"
-                  >
-                    SCAN MIDI
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setBindings(DEFAULT_BINDINGS)}
-                    className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-bold uppercase border border-zinc-600 cursor-pointer"
-                  >
-                    RESET MAP
-                  </button>
-                </div>
-              </div>
-
-              {/* Sélecteur de cible + bouton LEARN */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                <select
-                  value={selectedLearnTarget}
-                  onChange={(e) => setSelectedLearnTarget(e.target.value)}
-                  className="bg-zinc-950 text-zinc-200 text-[10px] px-2 py-1 rounded border border-zinc-700 focus:outline-none focus:border-amber-500"
-                >
-                  {CONTROL_TARGETS.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.label} ({(bindings[t.id] || []).join(', ') || 'aucun'})
-                    </option>
-                  ))}
-                </select>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    setLearningTargetId((prev) =>
-                      prev === selectedLearnTarget ? null : selectedLearnTarget
-                    )
-                  }
-                  className={`px-2.5 py-1 rounded font-black uppercase cursor-pointer ${
-                    learningTargetId === selectedLearnTarget
-                      ? 'bg-red-600 text-white animate-pulse'
-                      : 'bg-amber-500 hover:bg-amber-400 text-zinc-950'
-                  }`}
-                >
-                  {learningTargetId === selectedLearnTarget
-                    ? 'APPUYEZ / TOURNEZ...'
-                    : 'LEARN'}
-                </button>
-              </div>
-            </div>
-          </div>
         </div>
       </div>
-
-      {/* Footer Quick Guide */}
-      <div className='mt-4 text-center text-[11px] text-zinc-500 max-w-2xl'>
-        Tip: Drag the <strong className='text-zinc-300'>Cutoff</strong>,{" "}
-        <strong className='text-zinc-300'>Resonance</strong>, and{" "}
-        <strong className='text-zinc-300'>Decay</strong> knobs vertically during
-        playback for real-time 90s filter sweeps, or switch between{" "}
-        <strong className='text-zinc-300'>Drums</strong> and{" "}
-        <strong className='text-zinc-300'>Bass Synth</strong> to program your
-        own grooves.
+      {/* FOOTER & AFFILIATION LINK*/}
+      <div
+        style={{
+          marginTop: "40px",
+          paddingTop: "20px",
+          borderTop: "1px solid #333",
+          textAlign: "center",
+          fontSize: "13px",
+          color: "#888",
+        }}
+      >
+        <p style={{ margin: "0 0 10px 0" }}>
+          Built with ❤️ for all old school gear community. Free and open-source.
+        </p>
+        <p style={{ margin: 0 }}>
+          {/* Need more gear? Support this project by shopping through these
+          affiliate links at no extra cost to you: */}
+          Thank you BOSS for providing us with quality material, I hope this
+          application will be useful and support your work
+          <br />
+          <a
+            href='https://www.boss.info/fr/products/dr-202/'
+            target='_blank'
+            rel='noopener noreferrer'
+            style={{
+              color: "#ff9500",
+              textDecoration: "none",
+              marginLeft: "8px",
+            }}
+          >
+            BOSS
+          </a>
+        </p>
       </div>
     </div>
   );
