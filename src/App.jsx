@@ -65,12 +65,7 @@ import { NOTE_FREQS,
   DRUM_KITS,
   KIT_FLAVORS
   } from "./constant.js";
-/**
- * BOSS DR-202 Dr. Groove (1998) Emulator
- * Single-file React application with Web Audio API Drum & Bass Synthesis,
- * 16-Step Sequencer with Groove/Swing, 13-Pad Chromatic Trigger Layout,
- * Interactive Rotary Knobs, and Amber Backlit LCD Display.
- */
+
 // --- WEB AUDIO API SYNTHESIZER ENGINE ---
 
 class DR202AudioEngine {
@@ -2541,10 +2536,10 @@ export default function App() {
             </span>
             <div className='flex items-baseline gap-1.5'>
               <span className='font-black text-lg sm:text-xl tracking-tight text-zinc-800'>
-                DR-202
+                DX-202
               </span>
               <span className='text-xs sm:text-sm font-extrabold tracking-widest uppercase text-orange-700 bg-zinc-900/10 px-2 py-0.5 rounded'>
-                Dr. Groove
+                Dr. Labrik
               </span>
             </div>
           </div>
@@ -4191,7 +4186,7 @@ export default function App() {
           {/* Need more gear? Support this project by shopping through these
           affiliate links at no extra cost to you: */}
           Thank you BOSS for providing us with quality material, I hope this
-          application will be useful and support your work
+          application will be useful and support your work. Unofficial inspired rhythm & bass synth emulator — not affiliated with or endorsed by Roland/BOSS
           <br />
           <a
             href='https://www.boss.info/fr/products/dr-202/'

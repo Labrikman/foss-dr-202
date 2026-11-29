@@ -136,3 +136,15 @@ src/
 ## Browser Notes
 
 Audio is generated locally in the browser. A successful start depends on browser support for `AudioContext` and user permission to play audio. Use a recent version of Chrome, Edge, Firefox, or Safari for the best experience.
+
+## Disclaimer & Trademarks
+
+This project (**FOSS DR-202**) is an independent, open-source web audio rhythm and bass synthesizer inspired by late-1990s grooveboxes.
+
+* **No Affiliation:** This project is **not** affiliated with, sponsored by, or endorsed by **Roland Corporation** or **BOSS**.
+* **Trademarks:** *BOSS*, *DR-202*, and *Dr. Groove* are trademarks or registered trademarks of Roland Corporation. Any reference to them is strictly descriptive and used to indicate stylistic/functional inspiration.
+* **Audio & Presets:** All synthesized drum and bass sounds are generated procedurally in real time using the Web Audio API. Users are responsible for ensuring they hold appropriate rights for any external audio samples they load locally.
+
+## License
+
+This source code is released under the **MIT License** (see the `LICENSE` file in this repository). Third-party libraries (such as React, Vite, and Lucide) remain governed by their respective open-source licenses.
