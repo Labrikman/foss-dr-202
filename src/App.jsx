@@ -4188,18 +4188,6 @@ export default function App() {
           Thank you BOSS for providing us with quality material, I hope this
           application will be useful and support your work. Unofficial inspired rhythm & bass synth emulator — not affiliated with or endorsed by Roland/BOSS
           <br />
-          <a
-            href='https://www.boss.info/fr/products/dr-202/'
-            target='_blank'
-            rel='noopener noreferrer'
-            style={{
-              color: "#ff9500",
-              textDecoration: "none",
-              marginLeft: "8px",
-            }}
-          >
-            BOSS
-          </a>
         </p>
       </div>
     </div>
