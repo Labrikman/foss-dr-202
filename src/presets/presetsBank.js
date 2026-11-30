@@ -3,7 +3,7 @@
 export const DR202_100_PRESETS = [
   // --- BANK 1: BOOM BAP & HIP HOP (01-20) ---
   {
-    name: "90s East Coast",
+    name: "90s East Croissant",
     bpm: 92,
     swing: 58,
     steps: {
@@ -19,7 +19,7 @@ export const DR202_100_PRESETS = [
     }
   },
   {
-    name: "Golden Era Bounce",
+    name: "Golden Ero",
     bpm: 94,
     swing: 62,
     steps: {
@@ -35,7 +35,7 @@ export const DR202_100_PRESETS = [
     }
   },
   {
-    name: "Detroit Underground",
+    name: "Detroit Undersky",
     bpm: 88,
     swing: 54,
     steps: {
@@ -51,7 +51,7 @@ export const DR202_100_PRESETS = [
     }
   },
   {
-    name: "Raw Dusty Groove",
+    name: "Raw Dusty moove",
     bpm: 90,
     swing: 65,
     steps: {
@@ -67,7 +67,7 @@ export const DR202_100_PRESETS = [
     }
   },
   {
-    name: "Brooklyn Grit",
+    name: "Brooklyn Grid",
     bpm: 95,
     swing: 52,
     steps: {
@@ -83,7 +83,7 @@ export const DR202_100_PRESETS = [
     }
   },
   {
-    name: "Cali Roll",
+    name: "Cali Rolling",
     bpm: 91,
     swing: 60,
     steps: {
@@ -99,7 +99,7 @@ export const DR202_100_PRESETS = [
     }
   },
   {
-    name: "Midwest Chop",
+    name: "Midwest shot",
     bpm: 96,
     swing: 50,
     steps: {
@@ -115,7 +115,7 @@ export const DR202_100_PRESETS = [
     }
   },
   {
-    name: "Soulful Chop",
+    name: "Soulful shot",
     bpm: 89,
     swing: 58,
     steps: {
@@ -131,7 +131,7 @@ export const DR202_100_PRESETS = [
     }
   },
   {
-    name: "Vinyl Crackle",
+    name: "Vinyl Claque",
     bpm: 86,
     swing: 62,
     steps: {
@@ -147,7 +147,7 @@ export const DR202_100_PRESETS = [
     }
   },
   {
-    name: "Hardcore Stomp",
+    name: "Hardcore dance",
     bpm: 98,
     swing: 50,
     steps: {
@@ -162,11 +162,8 @@ export const DR202_100_PRESETS = [
       bass:  [1, 0, 1, 0,  1, 0, 1, 0,  1, 0, 1, 0,  1, 0, 1, 0]
     }
   },
-
-
-  // --- BANK 2: TRIP HOP & LO-FI (21-40) ---
   {
-    name: "Bristol Trip",
+    name: "Bristol pub",
     bpm: 78,
     swing: 64,
     steps: {
@@ -182,7 +179,7 @@ export const DR202_100_PRESETS = [
     }
   },
   {
-    name: "Submerged Dub",
+    name: "Submerged pub",
     bpm: 75,
     swing: 60,
     steps: {
@@ -201,7 +198,7 @@ export const DR202_100_PRESETS = [
 
   // --- BANK 3: HOUSE & CLUB (41-70) ---
   {
-    name: "Classic 4-on-Floor",
+    name: "Classic 4-on-you-know",
     bpm: 124,
     swing: 50,
     steps: {
@@ -217,7 +214,7 @@ export const DR202_100_PRESETS = [
     }
   },
   {
-    name: "Deep Minimalist",
+    name: "Deep Mini mentalist",
     bpm: 122,
     swing: 50,
     steps: {
@@ -236,7 +233,7 @@ export const DR202_100_PRESETS = [
 
   // --- BANK 4: BREAKBEAT & DRUM AND BASS (71-85) ---
   {
-    name: "Jungle Amen",
+    name: "Jungle Amen ta fraise",
     bpm: 172,
     swing: 50,
     steps: {
@@ -251,10 +248,8 @@ export const DR202_100_PRESETS = [
       bass:  [1, 0, 1, 0,  0, 1, 0, 1,  1, 0, 1, 0,  0, 1, 0, 1]
     }
   },
-
-  // --- BANK 5: EXPERIMENTAL & ELECTRO (86-100) ---
   {
-    name: "French Touch",
+    name: "French Touche moi la",
     bpm: 126,
     swing: 52,
     steps: {
@@ -271,7 +266,7 @@ export const DR202_100_PRESETS = [
   },
 
   {
-    name: "Salsa Clave Groove",
+    name: "Salsa Claire",
     bpm: 98,
     swing: 55,
     steps: {
@@ -286,11 +281,8 @@ export const DR202_100_PRESETS = [
       bass:  [1, 0, 1, 0,  0, 1, 0, 0,  1, 0, 1, 0,  0, 1, 0, 0]
     }
   },
- 
-
-  // --- BANK 7: ACID JAZZ & GROOVE (126-150) ---
-  {
-    name: "Smoky Acid Jazz",
+   {
+    name: "Smoky Acid Base",
     bpm: 104,
     swing: 65,
     steps: {
@@ -305,11 +297,8 @@ export const DR202_100_PRESETS = [
       bass:  [1, 0, 1, 0,  0, 1, 0, 1,  1, 0, 1, 0,  0, 1, 0, 1]
     }
   },
-  
-
-  // --- BANK 8: INDUSTRIAL & HARD DANCE (151-175) ---
-  {
-    name: "Industrial Grind",
+    {
+    name: "Industrial drive",
     bpm: 135,
     swing: 50,
     steps: {
@@ -324,11 +313,8 @@ export const DR202_100_PRESETS = [
       bass:  [1, 1, 1, 1,  1, 1, 1, 1,  1, 1, 1, 1,  1, 1, 1, 1]
     }
   },
-  
-
-  // --- BANK 9: AMBIENT & EXPERIMENTAL DOWNTEMPO (176-200) ---
-  {
-    name: "Ambient Space",
+    {
+    name: "Ambient Spacecake",
     bpm: 70,
     swing: 50,
     steps: {
@@ -341,22 +327,6 @@ export const DR202_100_PRESETS = [
       tom:   [0, 0, 0, 0,  0, 0, 0, 0,  0, 0, 0, 0,  0, 0, 0, 0],
       crash: [1, 0, 0, 0,  0, 0, 0, 0,  0, 0, 0, 0,  0, 0, 0, 0],
       bass:  [1, 0, 0, 0,  0, 0, 0, 0,  1, 0, 0, 0,  0, 0, 0, 0]
-    }
-  },
-  {
-    name: "90s East Coast",
-    bpm: 92,
-    swing: 58,
-    steps: {
-      kick:  [1, 0, 0, 0,  0, 0, 1, 0,  1, 0, 0, 0,  0, 1, 0, 0],
-      snare: [0, 0, 0, 0,  1, 0, 0, 0,  0, 0, 0, 0,  1, 0, 0, 0],
-      clap:  [0, 0, 0, 0,  0, 0, 0, 0,  0, 0, 0, 0,  0, 0, 0, 0],
-      rim:   [0, 0, 1, 0,  0, 0, 0, 1,  0, 0, 1, 0,  0, 0, 0, 1],
-      ch:    [1, 1, 1, 1,  1, 1, 1, 1,  1, 1, 1, 1,  1, 1, 1, 1],
-      oh:    [0, 0, 0, 0,  0, 0, 0, 1,  0, 0, 0, 0,  0, 0, 0, 1],
-      tom:   [0, 0, 0, 0,  0, 0, 0, 0,  0, 0, 0, 0,  0, 0, 0, 0],
-      crash: [1, 0, 0, 0,  0, 0, 0, 0,  0, 0, 0, 0,  0, 0, 0, 0],
-      bass:  [1, 0, 0, 1,  0, 0, 1, 0,  0, 1, 0, 0,  1, 0, 0, 0]
     }
   },
 ];

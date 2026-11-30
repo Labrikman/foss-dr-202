@@ -3,7 +3,7 @@
  */
 export function exportPresetToFile(patternData, filename = 'dr202-preset.json') {
   const payload = {
-    device: 'FOSS DR-202 Dr. Groove Emulator',
+    device: 'FOSS DX-202 Dr. Labrik',
     version: '1.0',
     exportedAt: new Date().toISOString(),
     data: patternData,
@@ -175,7 +175,7 @@ export function exportBankToFile(
   });
 
   const payload = {
-    device: 'BOSS DR-202 Dr. Groove Emulator',
+    device: 'FOSS DX-202 Dr. Labrik',
     type: 'bank_slots',
     version: '1.1',
     exportedAt: new Date().toISOString(),

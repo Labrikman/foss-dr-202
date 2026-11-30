@@ -1,4 +1,4 @@
-# FOSS DR-202 — Dr. Groove Emulator
+# FOSS DX-202 — Dr.Labrik
 
 [![Test the emulator](https://img.shields.io/badge/Test%20the%20emulator-Live%20demo-orange)](https://labrikman.github.io/foss-dr-202/)
 
